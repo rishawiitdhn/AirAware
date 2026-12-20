@@ -1,0 +1,300 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  AirAware — Intelligent Winter Outdoor Activity Planner
+  Serverless backend with API Gateway, AWS Lambda, DynamoDB, EventBridge, and optional SNS.
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Timeout: 15
+    MemorySize: 256
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        NODE_ENV: production
+        DEMO_MODE: 'true'
+        DYNAMODB_READINGS_TABLE: !Ref AQIReadingsTable
+        DYNAMODB_LOCATIONS_TABLE: !Ref LocationsTable
+        DYNAMODB_ALERTS_TABLE: !Ref UserAlertsTable
+        OPENAQ_API_KEY: !Ref OpenAqApiKey
+        WEATHER_API_KEY: !Ref WeatherApiKey
+
+Parameters:
+  OpenAqApiKey:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Optional OpenAQ v3 API key
+  WeatherApiKey:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Optional OpenWeatherMap API key
+
+Resources:
+  AirAwareApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+      Cors:
+        AllowMethods: "'GET,POST,PATCH,DELETE,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowOrigin: "'*'"
+
+  # DynamoDB Tables
+  AQIReadingsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: AirAware_AQIReadings
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: readingId
+          AttributeType: S
+        - AttributeName: cityId
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: S
+      KeySchema:
+        - AttributeName: readingId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: CityTimestampIndex
+          KeySchema:
+            - AttributeName: cityId
+              KeyType: HASH
+            - AttributeName: timestamp
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  LocationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: AirAware_Locations
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: locationId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: locationId
+          KeyType: HASH
+
+  UserAlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: AirAware_UserAlerts
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: alertId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: alertId
+          KeyType: HASH
+
+  # Lambda Functions
+  HealthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/health.handler
+      Events:
+        HealthApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/health
+            Method: GET
+
+  LocationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/locations.getLocations
+      Events:
+        LocationsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/locations
+            Method: GET
+
+  GroundsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/locations.getGrounds
+      Events:
+        GroundsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/grounds
+            Method: GET
+
+  CurrentAqiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/aqi.getCurrentAqi
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AQIReadingsTable
+      Events:
+        CurrentAqiApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/aqi/current
+            Method: GET
+
+  HistoryAqiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/aqi.getAqiHistory
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AQIReadingsTable
+      Events:
+        HistoryAqiApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/aqi/history
+            Method: GET
+
+  CompareGroundsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/grounds.compareGrounds
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AQIReadingsTable
+      Events:
+        CompareApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/grounds/compare
+            Method: GET
+
+  RecommendationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/recommendations.getRecommendations
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AQIReadingsTable
+      Events:
+        RecommendationsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/recommendations
+            Method: GET
+
+  WeatherFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/weather.getWeather
+      Events:
+        WeatherApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/weather
+            Method: GET
+
+  AlertsListFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/alerts.listAlerts
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref UserAlertsTable
+      Events:
+        ListAlertsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/alerts
+            Method: GET
+
+  AlertsCreateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/alerts.createAlert
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UserAlertsTable
+      Events:
+        CreateAlertsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/alerts
+            Method: POST
+
+  AlertsToggleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/alerts.toggleAlert
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UserAlertsTable
+      Events:
+        ToggleAlertsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/alerts/{id}
+            Method: PATCH
+
+  AlertsDeleteFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/alerts.deleteAlert
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UserAlertsTable
+      Events:
+        DeleteAlertsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/alerts/{id}
+            Method: DELETE
+
+  # EventBridge Scheduled AQI Ingestion (every 30 minutes)
+  ScheduledAqiIngestionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/ingestScheduled.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AQIReadingsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref UserAlertsTable
+      Events:
+        ThirtyMinuteSchedule:
+          Type: Schedule
+          Properties:
+            Schedule: rate(30 minutes)
+            Name: AirAware-Scheduled-AQI-Ingestion
+            Description: Periodically fetches and normalizes AQI observations into DynamoDB
+            Enabled: true
+
+Outputs:
+  AirAwareApiUrl:
+    Description: API Gateway endpoint URL for AirAware
+    Value: !Sub "https://${AirAwareApi}.execute-api.${AWS::Region}.amazonaws.com/prod"

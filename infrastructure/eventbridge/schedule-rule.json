@@ -1,0 +1,6 @@
+{
+  "Name": "AirAware-Scheduled-AQI-Ingestion",
+  "ScheduleExpression": "rate(30 minutes)",
+  "State": "ENABLED",
+  "Description": "Triggers AirAware ingestion Lambda every 30 minutes to fetch, normalize, and store AQI observations in DynamoDB."
+}
