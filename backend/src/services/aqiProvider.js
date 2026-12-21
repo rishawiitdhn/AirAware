@@ -5,9 +5,42 @@ import { normalizeReading } from './dataNormalizer.js';
 import { dynamoRepository } from './dynamoRepository.js';
 import { calculateHaversineKm } from '../utils/haversine.js';
 
+// US-EPA AQI -> µg/m³ inverse breakpoints for WAQI iaqi sub-index values
+const US_EPA_PM25_BREAKPOINTS = [
+  [0, 50, 0.0, 12.0],
+  [51, 100, 12.1, 35.4],
+  [101, 150, 35.5, 55.4],
+  [151, 200, 55.5, 150.4],
+  [201, 300, 150.5, 250.4],
+  [301, 400, 250.5, 350.4],
+  [401, 500, 350.5, 500.4],
+];
+
+const US_EPA_PM10_BREAKPOINTS = [
+  [0, 50, 0, 54],
+  [51, 100, 55, 154],
+  [101, 150, 155, 254],
+  [151, 200, 255, 354],
+  [201, 300, 355, 424],
+  [301, 400, 425, 504],
+  [401, 500, 505, 604],
+];
+
+function usEpaSubIndexToUgM3(subIndex, breakpoints) {
+  if (subIndex === null || subIndex === undefined || Number.isNaN(Number(subIndex))) return null;
+  const val = Math.max(0, Math.min(500, Number(subIndex)));
+  for (const [iLow, iHigh, cLow, cHigh] of breakpoints) {
+    if (val <= iHigh) {
+      const conc = ((val - iLow) / (iHigh - iLow)) * (cHigh - cLow) + cLow;
+      return Math.round(conc * 10) / 10;
+    }
+  }
+  return breakpoints[breakpoints.length - 1][3];
+}
+
 /**
  * Fetches live observations from WAQI / AQICN (https://aqicn.org/api/) if a token is configured.
- * Returns real CPCB / government monitoring station readings when available.
+ * Converts WAQI US-EPA iaqi sub-indices to µg/m³ and computes Indian National AQI.
  */
 async function fetchWaqiObservations(cityObj) {
   const token = config.waqiApiKey;
@@ -32,15 +65,15 @@ async function fetchWaqiObservations(cityObj) {
 
     if (geoRes.status === 'fulfilled' && geoRes.value.data?.status === 'ok') {
       const d = geoRes.value.data.data;
-      const pm25 = d.iaqi?.pm25?.v ?? null;
-      const pm10 = d.iaqi?.pm10?.v ?? null;
+      const pm25 = usEpaSubIndexToUgM3(d.iaqi?.pm25?.v, US_EPA_PM25_BREAKPOINTS);
+      const pm10 = usEpaSubIndexToUgM3(d.iaqi?.pm10?.v, US_EPA_PM10_BREAKPOINTS);
       const rawAqi = Number.isFinite(Number(d.aqi)) ? Number(d.aqi) : null;
       const normalized = normalizeReading({
         readingId: `waqi-${d.idx || cityObj.cityId}-${Date.now()}`,
         stationId: `waqi-${d.idx || cityObj.cityId}`,
         locationId: `waqi-${d.idx || cityObj.cityId}`,
         cityId: cityObj.cityId,
-        aqi: rawAqi,
+        aqi: pm25 == null && pm10 == null ? rawAqi : undefined,
         pm25,
         pm10,
         latitude: d.city?.geo?.[0] ?? cityObj.latitude,

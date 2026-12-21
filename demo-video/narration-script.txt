@@ -1,0 +1,18 @@
+AirAware — Hackathon Demonstration Narration Script
+====================================================
+
+[0:00 - 0:33] 1. Introduction & About AirAware
+Welcome to AirAware, an intelligent winter outdoor activity planner built for WeMakeDevs AWS Winter Hacks 2026. During winter, temperature inversions and fog trap fine particulate matter, making outdoor sports risky. Cricket captains, coaches, and college athletes often rely on a single city-wide AQI number without knowing how far the monitoring station is or how fresh the reading is. AirAware solves this by turning real-time air quality observations, station proximity, and data freshness into clear, actionable practice decisions.
+
+[0:33 - 1:14] 2. Live Product Demonstration
+Let's walk through AirAware live. Opening the dashboard for Dhanbad loads live CPCB station observations via WAQI, showing current AQI, PM2.5, PM10, and local weather. The Practice Window card ranks nearby grounds, explains why Tata Digwadih Stadium leads, and transparently reports data age and forecast limits. Switching to New Delhi updates all metrics and historical trends instantly. On Compare Grounds, coaches can inspect an interactive Leaflet map of grounds and stations, sort by lowest AQI or nearest Haversine distance, and filter categories. Finally, on Alerts, teams can configure custom AQI thresholds in seconds.
+
+[1:14 - 1:46] 3. Tech Stack & Architecture
+AirAware pairs a React 18 and Vite frontend, styled with Tailwind CSS and Material UI, with Recharts for trend visualization and React Leaflet for geospatial mapping. Requests flow from AWS Amplify Hosting through Amazon API Gateway to Node.js 20 AWS Lambda handlers. Data is stored in Amazon DynamoDB, while an Amazon EventBridge schedule triggers a background ingestion Lambda every thirty minutes to fetch and normalize observations from WAQI, OpenAQ, and Open-Meteo, logging to CloudWatch.
+
+[1:46 - 2:29] 4. AWS Integration
+Our AWS architecture is defined as code in infrastructure/template.yaml using AWS SAM. It provisions the AirAwareApi REST Gateway, eleven Node.js 20 Lambda functions, and three DynamoDB tables: AirAware_AQIReadings with a CityTimestampIndex GSI, AirAware_Locations, and AirAware_UserAlerts. An EventBridge rule fires ScheduledAqiIngestionFunction every thirty minutes. In dynamoRepository.js, AWS SDK v3 DocumentClient seamlessly falls back to local JSON storage for credential-free dev, while snsService.js supports optional Amazon SNS alerts when a topic ARN is configured.
+
+[2:29 - 2:53] 5. Learning & Growth + Conclusion
+Building AirAware taught us how to normalize heterogeneous air-quality feeds into the Indian National AQI standard, penalize stale or distant stations in our Haversine ranking engine without ever fabricating forecasts, and design a dual-mode DynamoDB layer for effortless testing. By combining transparent environmental data with a serverless AWS backbone, AirAware empowers every team to breathe better and play smarter.
+

@@ -1,0 +1,10 @@
+AirAware — Video Timestamps
+===========================
+
+0:00 - 0:33 | 1. Introduction & About AirAware
+0:33 - 1:14 | 2. Live Product Demonstration
+1:14 - 1:46 | 3. Tech Stack & Architecture
+1:46 - 2:29 | 4. AWS Integration
+2:29 - 2:53 | 5. Learning & Growth + Conclusion
+
+Total Duration: 2:53.76

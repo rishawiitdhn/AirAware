@@ -14,14 +14,20 @@ Globals:
     Environment:
       Variables:
         NODE_ENV: production
-        DEMO_MODE: 'true'
+        DEMO_MODE: 'false'
         DYNAMODB_READINGS_TABLE: !Ref AQIReadingsTable
         DYNAMODB_LOCATIONS_TABLE: !Ref LocationsTable
         DYNAMODB_ALERTS_TABLE: !Ref UserAlertsTable
+        WAQI_API_KEY: !Ref WaqiApiKey
         OPENAQ_API_KEY: !Ref OpenAqApiKey
         WEATHER_API_KEY: !Ref WeatherApiKey
 
 Parameters:
+  WaqiApiKey:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Optional WAQI / AQICN API token
   OpenAqApiKey:
     Type: String
     Default: ''
@@ -105,6 +111,19 @@ Resources:
           Properties:
             RestApiId: !Ref AirAwareApi
             Path: /api/health
+            Method: GET
+
+  SearchLocationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: src/handlers/locations.searchLocations
+      Events:
+        SearchLocationsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AirAwareApi
+            Path: /api/locations/search
             Method: GET
 
   LocationsFunction:
